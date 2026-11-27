@@ -89,6 +89,7 @@ Cadastre as variáveis **antes do primeiro deploy**, no ambiente que será usado
 | `IA_PROVEDOR` | `gemini` |
 | `GEMINI_API_KEY` | A chave do Gemini validada no diagnóstico |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
+| `IA_PESQUISA_WEB` | `1` para habilitar pesquisa pública ou `0` para desativar |
 
 Marque os valores secretos como sensíveis/protegidos onde a interface permitir.
 Não use prefixos de variáveis públicas do navegador. Não copie asteriscos no lugar

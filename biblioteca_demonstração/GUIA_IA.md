@@ -1,4 +1,73 @@
-# Recomendações com IA — Gemini e Ollama
+# Chatbot Gemini e recomendações locais com Ollama
+
+## Conversa do assistente
+
+Com `IA_PROVEDOR=gemini`, a janela de chat usa uma conversa com ferramentas de
+leitura do acervo. O Gemini recebe as mensagens recentes dos dois lados, responde
+a cumprimentos e perguntas de literatura e solicita consultas quando precisa
+confirmar livros, categorias e disponibilidade.
+
+O histórico guarda até seis trocas de mensagens na sessão do Django. O contexto
+enviado ao modelo tem limite de tamanho e descarta pares antigos quando necessário.
+As credenciais e os dados de conta não entram nas ferramentas. A conversa não
+reserva livros, altera cadastros ou executa SQL enviado pelo modelo.
+
+As ferramentas são `buscar_livros`, `consultar_livro`, `resumir_acervo` e, quando
+habilitada, `pesquisar_literatura`. A resposta final usa `responder_leitor`.
+Os cartões aceitam somente IDs consultados e evidências literais do cadastro.
+Antes de exibi-los, os títulos são conferidos novamente no banco atual.
+
+A busca Gemini não bloqueia acervos acima de 20 títulos: consulta o acervo em
+lotes e devolve até 12 candidatos por busca, com paginação. A recuperação usa
+texto e filtros, seguida da análise do Gemini. Ainda não é um índice vetorial:
+para acervos muito grandes, convém adicionar um índice em vez de percorrer todas
+as linhas. A opção antiga do Ollama mantém o limite de 20 títulos.
+
+Exemplos de validação: `oi`, `vocês têm José de Alencar?`, `então o que vocês têm
+aí?`, `quero algo parecido`, `prefiro algo moderno` e `por que o segundo?`.
+O resultado depende do acervo cadastrado e do modelo configurado.
+
+### Pesquisa pública
+
+`IA_PESQUISA_WEB=1` habilita a pesquisa do Google solicitada pelo chatbot. Esse é
+o padrão. Use `IA_PESQUISA_WEB=0` para desativar. A integração faz a pesquisa em
+uma chamada separada, enviando somente a consulta literária, sem o catálogo ou
+o histórico. Fontes retornadas pelo Google aparecem na conversa.
+
+O conhecimento do modelo e a internet ajudam a interpretar referências literárias.
+Existência e disponibilidade de livros são confirmadas somente pelo banco da
+biblioteca. Uma falha de pesquisa ou de banco não deve parecer ausência de livros.
+Busca pública pode consumir cota própria do provedor: acompanhe o uso da conta.
+
+### Testar sem enviar o acervo real
+
+No terminal em que a chave já está configurada:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py diagnosticar_ia --chat
+```
+
+Esse diagnóstico usa ferramentas com um catálogo fictício vazio, não acessa os
+livros reais e não pesquisa na web. Ele verifica o contrato de chamadas de funções.
+Depois, valide a conversa pelo site com o Gemini real e o acervo desejado.
+
+Para testar a pesquisa pública separadamente (pode consumir cota Google Search):
+
+```powershell
+.\.venv\Scripts\python.exe manage.py diagnosticar_ia --web
+```
+
+Há também uma avaliação opcional com o Gemini real e livros fictícios no banco de
+teste. Ela envia várias mensagens ao modelo e pode consumir cota da API:
+
+```powershell
+$env:TESTAR_GEMINI = "1"
+.\.venv\Scripts\python.exe manage.py test livro.test_chatbot_real --noinput
+Remove-Item Env:TESTAR_GEMINI
+```
+
+Essa avaliação confere cumprimento, autor ausente seguido de busca aberta,
+ambientação europeia e futurística. Ela não pesquisa na web e não altera o acervo real.
 
 ## Preparação para hospedagem: Gemini
 
@@ -9,7 +78,8 @@ desenvolvimento local, o padrão continua Ollama. Configure explicitamente na
 hospedagem. Na Vercel, a opção Ollama é recusada, pois o endereço local não aponta
 para o computador da biblioteca.
 
-Foi preparada a chamada REST ao Gemini com saída JSON estruturada. A chave vai
+Foi preparada a integração REST ao Gemini com chamadas de funções e respostas
+estruturadas. Ela reaproveita HTTPS e não exige instalar outro SDK. A chave vai
 somente no cabeçalho HTTPS `x-goog-api-key`; não aparece no navegador, na URL ou
 em arquivos do projeto. O modelo padrão configurável é `gemini-3.5-flash-lite`.
 Confirme a disponibilidade na sua conta pelo diagnóstico. Configurar o provedor
@@ -23,7 +93,7 @@ Se o terminal foi fechado, execute primeiro `. .\configurar-firebase.exemplo.ps1
 ```powershell
 .\.venv\Scripts\python.exe manage.py migrate
 . .\configurar-ia.exemplo.ps1
-.\.venv\Scripts\python.exe manage.py diagnosticar_ia
+.\.venv\Scripts\python.exe manage.py diagnosticar_ia --chat
 ```
 
 A nova migration `0003_usoia` cria somente o contador de uso por leitor. Não
@@ -40,9 +110,10 @@ outro texto entre copiar a chave e executar o comando. Para verificar apenas o
 formato, sem chamar a API, execute `manage.py diagnosticar_ia --configuracao`
 com o Python do ambiente virtual. Essa verificação não comprova a validade da chave.
 
-O diagnóstico faz duas chamadas com dados fictícios: interpretação do pedido e
-seleção em um catálogo vazio. Não lê os livros nem as contas reais. Ele pode
-consumir cota da API. Após o sucesso, reinicie o site no mesmo terminal:
+O diagnóstico de chat faz até três chamadas com dados fictícios e não lê os
+livros nem as contas reais. Ele pode consumir cota da API. O diagnóstico antigo,
+sem `--chat`, continua disponível para verificar o contrato legado de JSON.
+Após o sucesso, reinicie o site no mesmo terminal:
 
 ```powershell
 .\.venv\Scripts\python.exe manage.py runserver 8001
@@ -55,6 +126,7 @@ consumir cota da API. Após o sucesso, reinicie o site no mesmo terminal:
 | `IA_PROVEDOR` | `gemini` |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` (pode ser substituído por modelo compatível disponível na conta) |
 | `GEMINI_API_KEY` | Chave secreta da API Gemini |
+| `IA_PESQUISA_WEB` | `1` para pesquisa pública ou `0` para desativá-la |
 
 Cadastre a chave nas variáveis protegidas da hospedagem, sem prefixos públicos.
 Não use o script PowerShell dentro da Vercel. As variáveis do banco, credenciais
@@ -65,11 +137,14 @@ de produção.
 
 ### Limites e falhas
 
-- Cada pergunta pode usar até duas chamadas Gemini. Cada chamada tem timeout de
-  rede de 20 segundos, no máximo 4096 tokens de saída e resposta de até 256 KB.
-  O timeout de rede não é um prazo total rígido da página. Ao publicar, ajuste a
-  duração da função para acomodar as duas chamadas e as consultas ao banco.
-- Há intervalo de 5 segundos e limite de 20 tentativas por leitor a cada janela
+- Cada mensagem do chat usa até três rodadas Gemini, até quatro execuções de
+  ferramentas e, dentro desse limite, até uma chamada adicional com Google Search.
+  O Google pode executar várias pesquisas internamente nessa chamada. Cada
+  requisição tem timeout de rede de até 20 segundos, no máximo 4096 tokens de
+  saída (2048 na pesquisa) e resposta de até 256 KB. Há orçamento de 85 segundos
+  verificado entre chamadas. Isso não equivale a cancelamento rígido da página.
+  A função Django na Vercel está configurada com `maxDuration=120`.
+- Há intervalo mínimo de 1 segundo e limite de 20 tentativas por leitor a cada janela
   de uma hora, guardados no PostgreSQL para compartilhar o controle entre
   instâncias. Pedidos que falham também contam. Limpar a conversa ou trocar de
   navegador não reinicia esse contador. O diagnóstico não usa esse limite.
@@ -78,12 +153,13 @@ de produção.
 - Não há tentativas automáticas que multipliquem chamadas e custos. Erros de
   chave, configuração, cota, rede e serviço indisponível retornam uma mensagem
   tratada. Respostas bloqueadas, incompletas ou fora do formato não viram sugestões.
-- Permanecem os limites atuais de 20 livros ativos, sinopses de até 2000 caracteres
-  por livro e entrada de até 12000 bytes por chamada. A seleção ainda é
-  conservadora; esta adaptação não implementa busca semântica em acervos grandes.
+- Cada busca do chatbot devolve até 12 candidatos, com sinopses de até 1200
+  caracteres. Há um orçamento de aproximadamente 42 KB de resultados de busca
+  por mensagem e 96 KB no corpo de cada chamada. Paginação e resultados omitidos
+  são informados ao modelo. Esses limites não bloqueiam o cadastro de novos livros.
 
-Com Gemini, são enviados o pedido, as mensagens anteriores relevantes do leitor e,
-quando necessário, os dados dos livros candidatos. Não são enviados os campos de
+Com Gemini, são enviados o pedido, o contexto recente da conversa e, quando
+necessário, os dados dos livros candidatos. Não são enviados os campos de
 conta, senha ou empréstimos. Dados pessoais digitados na pergunta fazem parte do
 texto enviado. A tela informa o uso do Google; reveja as condições de tratamento
 de dados e os limites do plano antes do uso público.
@@ -241,8 +317,10 @@ Remove-Item Env:OLLAMA_MODEL -ErrorAction SilentlyContinue
 
 ## Arquivos principais e testes
 
-- `livro/recomendacoes.py`: interpretação, seleção do catálogo e escolha do provedor.
-- `livro/gemini.py`: chamada HTTPS, resposta estruturada e tratamento das falhas do Gemini.
+- `livro/chatbot.py`: conversa, instruções, histórico, ferramentas e conferência dos cartões Gemini.
+- `livro/ferramentas_ia.py`: consultas de leitura, ranking textual e validação dos argumentos.
+- `livro/recomendacoes.py`: interpretação e seleção antigas, usadas pelo Ollama e diagnóstico legado.
+- `livro/gemini.py`: HTTPS, chamadas de funções, pesquisa pública e tratamento das falhas.
 - `livro/limites_ia.py`: controle de tentativas por leitor, compartilhado pelo banco.
 - `livro/catalogo.py`: consulta dos livros ativos e contagem de exemplares disponíveis, usada pelo catálogo e pelo assistente.
 - `livro/preferencias.py`: conferência dos requisitos e montagem dos motivos a partir de evidências.

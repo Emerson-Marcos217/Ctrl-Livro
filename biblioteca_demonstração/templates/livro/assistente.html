@@ -1,65 +1,101 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block titulo %}Encontre sua leitura{% endblock %}
+{% block body_class %}reading-page{% endblock %}
 {% block conteudo %}
-<section class="page-heading">
-  <div>
-    <span class="eyebrow">ASSISTENTE DE LEITURA</span>
-    <h1>Uma história para o seu momento.</h1>
-    <p>Conte o que você gosta. Vamos procurar sua próxima leitura no acervo da biblioteca.</p>
+<section class="reading-assistant" id="reading-chat" role="dialog" aria-modal="false" aria-labelledby="reading-title">
+  <header class="reading-header">
+    <span class="reading-avatar" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 5.5C9.5 4 6.5 4 3 5v14c3.5-1 6.5-1 9 .5 2.5-1.5 5.5-1.5 9-.5V5c-3.5-1-6.5-1-9 .5Z"/><path d="M12 5.5v14"/>
+      </svg>
+    </span>
+    <div class="reading-heading">
+      <h1 id="reading-title">Biblioteca</h1>
+      <p>Seu assistente de leitura</p>
+    </div>
+    <button type="button" class="reading-minimize" id="reading-minimize" aria-label="Minimizar conversa" title="Minimizar conversa">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+    </button>
+    <details class="reading-menu">
+      <summary aria-label="Opções da conversa" title="Opções da conversa">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
+      </summary>
+      <div class="reading-menu-content">
+        <form method="post" action="{% url 'assistente_livros' %}" id="reading-reset-form">
+          {% csrf_token %}
+          <button type="submit" name="acao" value="limpar">Nova conversa</button>
+        </form>
+        <p class="reading-privacy">
+          {% if ia_local %}
+            Esta conversa usa uma IA local. Suas mensagens não são enviadas ao Google ou à OpenAI.
+          {% else %}
+            Suas mensagens e informações dos livros são enviadas ao Google Gemini. Evite incluir dados pessoais.
+          {% endif %}
+        </p>
+        <p class="reading-privacy">A IA pode cometer erros. Títulos e disponibilidade vêm do acervo. A conversa usa o histórico recente desta sessão.</p>
+        {% if not ia_local %}<p class="reading-privacy">Quando necessário e habilitado, o assistente pode pesquisar informações públicas no Google e mostrar as fontes.</p>{% endif %}
+      </div>
+    </details>
+  </header>
+
+  <div class="reading-conversation" id="reading-conversation" tabindex="0" aria-label="Histórico da conversa">
+    <div class="reading-messages" id="reading-messages" role="log" aria-live="polite" aria-relevant="additions text">
+      {% for turno in conversa %}
+        <article class="reading-message {% if turno.papel == 'leitor' %}reading-user{% endif %}">
+          <span class="reading-sr-only">{% if turno.papel == 'leitor' %}Você{% else %}Assistente{% endif %}:</span>
+          <p class="reading-text">{{ turno.mensagem }}</p>
+          {% for cartao in turno.cartoes %}
+            <article class="reading-book">
+              {% if cartao.alternativa %}<p class="reading-alternative">Alternativa relacionada</p>{% endif %}
+              <h2><a href="{% url 'detalhe_livro' cartao.livro.pk %}">{{ cartao.livro.nome }}</a></h2>
+              <p class="reading-book-author">{{ cartao.livro.autor }}</p>
+              <p class="reading-availability {% if not cartao.livro.disponiveis %}reading-unavailable{% endif %}">
+                {% if cartao.livro.disponiveis %}Disponível para solicitar{% else %}Sem exemplar disponível{% endif %}
+              </p>
+              <details class="reading-book-reason">
+                <summary>Por que este livro?</summary>
+                <p class="reading-text">{{ cartao.motivo }}</p>
+              </details>
+            </article>
+          {% endfor %}
+          {% if turno.fontes or turno.pesquisa_html %}
+            <details class="reading-sources"{% if turno.pesquisa_html %} open{% endif %}>
+              <summary>Fontes consultadas</summary>
+              {% for fonte in turno.fontes %}
+                <a href="{{ fonte.url }}" target="_blank" rel="noopener noreferrer">{{ fonte.titulo }}</a>
+              {% endfor %}
+              {% if turno.pesquisa_html %}
+                <iframe title="Pesquisas sugeridas pelo Google" srcdoc="{{ turno.pesquisa_html }}"
+                        sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" loading="lazy"></iframe>
+              {% endif %}
+            </details>
+          {% endif %}
+        </article>
+      {% empty %}
+        <article class="reading-message reading-welcome">
+          <p class="reading-text">Olá! O que você gostaria de ler hoje?</p>
+        </article>
+      {% endfor %}
+    </div>
+    <div id="reading-status" class="reading-message reading-status" role="status" hidden>
+      <span class="reading-sr-only">O assistente está respondendo.</span>
+      <span class="reading-typing" aria-hidden="true"><i></i><i></i><i></i></span>
+    </div>
+  </div>
+
+  <div class="reading-compose-area">
+    <div class="reading-errors" id="reading-errors" role="alert">{{ form.non_field_errors }}{{ form.pergunta.errors }}</div>
+    <form method="post" action="{% url 'assistente_livros' %}" class="reading-composer" id="reading-form">
+      {% csrf_token %}
+      <label class="reading-sr-only" for="{{ form.pergunta.id_for_label }}">Mensagem para o assistente</label>
+      {{ form.pergunta }}
+      <button type="submit" class="reading-send" id="reading-submit" aria-label="Enviar mensagem" title="Enviar mensagem">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m21 3-7 18-4-7-7-4L21 3Z"/><path d="m10 14 6-6"/>
+        </svg>
+      </button>
+    </form>
   </div>
 </section>
-
-<div class="reading-assistant">
-  <section aria-label="Conversa com o assistente" class="reading-conversation">
-    {% for turno in conversa %}
-      <article class="reading-message {% if turno.papel == 'leitor' %}reading-user{% endif %}">
-        <strong>{% if turno.papel == 'leitor' %}Você{% else %}Assistente{% endif %}</strong>
-        <p class="reading-text">{{ turno.mensagem }}</p>
-        {% for cartao in turno.cartoes %}
-          <article class="reading-book">
-            <h2><a href="{% url 'detalhe_livro' cartao.livro.pk %}">{{ cartao.livro.nome }}</a></h2>
-            <p>{{ cartao.livro.autor }} · {{ cartao.livro.categorias.all|join:", " }}</p>
-            <p class="reading-text">{{ cartao.motivo }}</p>
-            <span class="badge {% if cartao.livro.disponiveis %}available{% else %}neutral{% endif %}">
-              {% if cartao.livro.disponiveis %}Disponível para solicitar{% else %}Sem exemplar disponível{% endif %}
-            </span>
-            <a class="link-arrow" href="{% url 'detalhe_livro' cartao.livro.pk %}">Conhecer o livro ↗</a>
-          </article>
-        {% endfor %}
-      </article>
-    {% empty %}
-      <div class="reading-message">
-        <strong>Vamos descobrir sua próxima leitura?</strong>
-        <p>Você pode mencionar um gênero, um assunto ou algo que gostou em outro livro.</p>
-        <p class="muted">Experimente: “Gosto de fantasia e viagens. O que você recomenda?”</p>
-      </div>
-    {% endfor %}
-  </section>
-
-  <section class="panel">
-    <form method="post" class="stack" id="reading-form">
-      {% csrf_token %}
-      {{ form.non_field_errors }}
-      <div class="form-field">
-        {{ form.pergunta.label_tag }}{{ form.pergunta.errors }}{{ form.pergunta }}
-      </div>
-      {% if ia_local %}
-        <small>As sugestões são geradas por uma IA local, no computador da biblioteca. Suas mensagens não são enviadas ao Google ou à OpenAI.</small>
-      {% else %}
-        <small>Suas mensagens e informações dos livros são enviadas ao Google Gemini para gerar as sugestões. Evite incluir dados pessoais na pergunta.</small>
-      {% endif %}
-      <button class="button" type="submit" id="reading-submit">Pedir recomendação</button>
-      <p id="reading-status" role="status" hidden>Consultando os livros. Aguarde a resposta…</p>
-    </form>
-    {% if conversa %}
-      <form method="post" class="reading-reset">
-        {% csrf_token %}
-        <button class="text-button" type="submit" name="acao" value="limpar">Começar nova conversa</button>
-      </form>
-    {% endif %}
-  </section>
-  <p class="muted">As sugestões são geradas por IA e podem conter imprecisões. Os títulos e a disponibilidade exibidos vêm do catálogo atual. A conversa considera as últimas três trocas de mensagens.</p>
-</div>
-<script src="{% static 'assistente.js' %}" defer></script>
 {% endblock %}

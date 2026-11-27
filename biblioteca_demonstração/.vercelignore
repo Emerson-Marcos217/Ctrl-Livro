@@ -18,3 +18,8 @@ node_modules/
 *-debug.log
 desktop.ini
 staticfiles/
+.chat-preview/
+atualizacoes/
+tmp/
+output/
+.pitch-build/

@@ -1,4 +1,4 @@
-"""Tela de conversa: mantém somente as seis últimas mensagens na sessão."""
+"""Conversa com memória de sessão e cartões conferidos no acervo atual."""
 
 from django.contrib.auth.decorators import login_required
 from django.conf import settings
@@ -7,7 +7,8 @@ from django.views.decorators.http import require_http_methods
 
 from .forms import FormularioRecomendacao
 from .catalogo import catalogo_atual
-from .recomendacoes import ErroRecomendacao, recomendar
+from .chatbot import conversar
+from .ia_erros import ErroRecomendacao
 from .limites_ia import reservar_pedido
 
 
@@ -25,14 +26,14 @@ def assistente(request):
             dados = formulario.cleaned_data
             try:
                 reservar_pedido(request.user)
-                resposta = recomendar(dados["pergunta"], historico)
+                resposta = conversar(dados["pergunta"], historico)
             except ErroRecomendacao as erro:
                 formulario.add_error(None, str(erro))
             else:
                 historico = (historico + [
                     {"papel": "leitor", "mensagem": dados["pergunta"]},
                     {"papel": "assistente", **resposta},
-                ])[-6:]
+                ])[-(12 if settings.IA_PROVEDOR == "gemini" else 6):]
                 request.session["conversa_livros"] = historico
                 # Atualizar a página não dispara uma segunda geração de resposta.
                 return redirect("assistente_livros")
@@ -43,7 +44,8 @@ def assistente(request):
     for turno in historico:
         conversa.append({
             **turno,
-            "cartoes": [{"livro": livros[item["id"]], "motivo": item["motivo"]}
+            "cartoes": [{"livro": livros[item["id"]], "motivo": item["motivo"],
+                         "alternativa": item.get("alternativa", False)}
                         for item in turno.get("recomendacoes", []) if item["id"] in livros],
         })
     return render(request, "livro/assistente.html", {

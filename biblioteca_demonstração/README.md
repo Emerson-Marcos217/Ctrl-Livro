@@ -14,6 +14,13 @@ O assistente está no menu **Encontre sua leitura**. Para hospedagem, usa a API
 **Gemini**, com chave apenas no servidor. **Ollama** permanece como opção local.
 Veja o passo a passo de configuração e a explicação do código em [GUIA_IA.md](GUIA_IA.md).
 
+O chatbot Gemini conversa com contexto e consulta o acervo por ferramentas de
+leitura. A janela pode ser aberta no canto das páginas autenticadas. A busca
+devolve candidatos por consulta, sem bloquear acervos acima de 20 títulos.
+Use `IA_PESQUISA_WEB=0` para desativar a pesquisa pública, habilitada por padrão.
+Para conferir o protocolo com catálogo fictício e sem pesquisar na internet,
+execute `manage.py diagnosticar_ia --chat` no terminal configurado com Gemini.
+
 Cada livro deve ter de 1 a 3 categorias, escolhidas nas caixas de seleção do
 cadastro ou da edição. O catálogo permite filtrar por várias categorias:
 mostra livros de qualquer uma das categorias marcadas. Sem marcações,

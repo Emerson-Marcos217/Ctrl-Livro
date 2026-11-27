@@ -106,7 +106,8 @@ IA_HOSPEDADA = HOSPEDADO
 IA_PROVEDOR = os.environ.get("IA_PROVEDOR", "gemini" if IA_HOSPEDADA or not DEBUG else "ollama").strip().lower()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
-GEMINI_TIMEOUT = 20  # Por chamada; um pedido pode fazer até duas chamadas.
+GEMINI_TIMEOUT = 20  # Por chamada. O chat limita rodadas e usa orçamento de 85 segundos.
+IA_PESQUISA_WEB = os.environ.get("IA_PESQUISA_WEB", "1") == "1"
 IA_PEDIDOS_POR_HORA = 20
-IA_INTERVALO_SEGUNDOS = 5
+IA_INTERVALO_SEGUNDOS = 1
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:3b")

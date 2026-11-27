@@ -19,3 +19,8 @@ node_modules/
 .vercel/
 staticfiles/
 *.pem
+.chat-preview/
+atualizacoes/
+tmp/
+output/
+.pitch-build/

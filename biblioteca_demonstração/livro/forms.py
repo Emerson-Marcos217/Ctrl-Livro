@@ -11,8 +11,9 @@ class FormularioRecomendacao(forms.Form):
         label="O que você gostaria de ler?",
         max_length=1000,
         widget=forms.Textarea(attrs={
-            "rows": 3,
-            "placeholder": "Ex.: Quero uma aventura com fantasia e amizade.",
+            "rows": 1,
+            "placeholder": "Escreva uma mensagem…",
+            "enterkeyhint": "send",
         }),
     )
 

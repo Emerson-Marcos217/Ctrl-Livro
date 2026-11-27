@@ -11,9 +11,13 @@
   </title>
 
   <link rel="stylesheet" href="{% static 'app.css' %}">
+  {% if user.is_authenticated %}
+    <link rel="stylesheet" href="{% static 'assistente.css' %}">
+  {% endif %}
+  {% block estilos %}{% endblock %}
 </head>
 
-<body>
+<body class="{% block body_class %}{% endblock %}">
 
 <a class="skip" href="#conteudo">
   Pular para o conteúdo
@@ -34,7 +38,7 @@
       Explorar acervo
     </a>
 
-    <a href="{% url 'assistente_livros' %}">
+    <a href="{% url 'assistente_livros' %}" data-open-reading-chat>
       Encontre sua leitura
     </a>
 
@@ -109,6 +113,18 @@
   </span>
 
 </footer>
+
+{% if user.is_authenticated %}
+  <button class="reading-launcher" id="reading-launcher" type="button"
+          aria-label="Abrir assistente da biblioteca" aria-controls="reading-chat" aria-expanded="false"
+          data-reading-url="{% url 'assistente_livros' %}" title="Conversar com o assistente">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-4 3V11.5A8.5 8.5 0 0 1 9.5 3h3a8.5 8.5 0 0 1 8.5 8.5Z" transform="translate(1 -1) scale(.92)"/>
+      <path d="M7 10h10M7 14h6"/>
+    </svg>
+  </button>
+  <script src="{% static 'assistente.js' %}" defer></script>
+{% endif %}
 
 </body>
 </html>

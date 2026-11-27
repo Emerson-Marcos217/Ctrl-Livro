@@ -143,13 +143,27 @@ class GeminiFormularioTests(TestCase):
     @patch("livro.gemini.build_opener")
     def test_pagina_e_recomendacao_com_provedor_remoto(self, abrir):
         self.client.force_login(self.usuario)
-        abrir.return_value.open.return_value.__enter__.return_value.read.return_value = resposta_gemini({"criterios": [{"tipo": "categoria", "valor": "romance", "excluir": False}]})
+        def funcao(nome, argumentos):
+            return json.dumps({"candidates": [{"finishReason": "STOP", "content": {
+                "role": "model", "parts": [{"functionCall": {"name": nome, "args": argumentos}}],
+            }}]}).encode()
+        abrir.return_value.open.return_value.__enter__.return_value.read.side_effect = [
+            funcao("buscar_livros", {"categorias": ["Romance"]}),
+            funcao("responder_leitor", {"tipo": "acervo", "mensagem": "Encontrei esta opção para você.", "recomendacoes": [{
+                "id": self.livro.pk, "motivo": "A categoria cadastrada corresponde ao seu pedido.", "alternativa": False,
+                "evidencias": [{"campo": "categorias", "trecho": "Romance"}],
+            }]}),
+        ]
         resposta = self.client.post(reverse("assistente_livros"), {"pergunta": "Quero romance"}, follow=True)
         self.assertContains(resposta, self.livro.nome)
         self.assertContains(resposta, "enviadas ao Google Gemini")
         self.assertNotContains(resposta, "não são enviadas ao Google")
         self.assertNotContains(resposta, "chave-ficticia")
         self.assertEqual(UsoIA.objects.get(usuario=self.usuario).quantidade, 1)
+        corpo = json.loads(abrir.return_value.open.call_args.args[0].data)
+        self.assertEqual(corpo["toolConfig"]["functionCallingConfig"]["mode"], "ANY")
+        self.assertNotIn("responseJsonSchema", corpo["generationConfig"])
+        self.assertTrue(all("parametersJsonSchema" in d for d in corpo["tools"][0]["functionDeclarations"]))
 
     @patch("livro.gemini.build_opener")
     def test_falha_na_pagina_nao_salva_resposta_e_conta_tentativa(self, abrir):
